@@ -290,6 +290,20 @@ app.run(host='0.0.0.0', port=5000)
 - **Frontend**: HTML5, CSS3, JavaScript
 - **Data Processing**: NumPy
 
+## 📂 Dataset
+
+The dataset used for this project was provided as part of the project work and is therefore **not included in this repository**.
+
+At the moment, the dataset has not been uploaded publicly because the redistribution permissions for the dataset have not yet been confirmed.
+
+### Dataset Notes
+- **Source:** Dataset provided during project development
+- **Usage in this project:** Training and evaluation of sugarcane disease and insect detection models
+- **Format used:** YOLO format for object detection / segmentation
+- **Classes used in the current implementation:** `Healthy`, `Disease`, `Insect`
+
+If permission to redistribute the dataset is confirmed, the repository will be updated with dataset access details or download instructions.
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please:
