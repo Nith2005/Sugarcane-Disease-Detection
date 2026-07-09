@@ -10,7 +10,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-    <!-- Header -->
     <header class="header">
         <div class="container">
             <div class="header-content">
@@ -23,11 +22,9 @@
         </div>
     </header>
 
-    <!-- Main Content -->
     <main class="main-content">
         <div class="container">
             
-            <!-- Instructions -->
             <section class="instructions">
                 <h2>How It Works</h2>
                 <div class="steps">
@@ -38,23 +35,21 @@
                     </div>
                     <div class="step">
                         <div class="step-number">2</div>
-                        <h3>Choose Model</h3>
-                        <p>Detection (fast) or Segmentation (precise)</p>
+                        <h3>Adjust Sensitivity</h3>
+                        <p>Set the confidence threshold for detection</p>
                     </div>
                     <div class="step">
                         <div class="step-number">3</div>
                         <h3>Analyze</h3>
-                        <p>Get instant results and recommendations</p>
+                        <p>Get parallel RS and YLD results instantly</p>
                     </div>
                 </div>
             </section>
 
-            <!-- Upload Section -->
             <section class="upload-section">
                 <div class="upload-card">
                     <h2>Upload Sugarcane Image</h2>
                     
-                    <!-- File Upload Area -->
                     <div class="upload-area" id="uploadArea">
                         <input type="file" id="fileInput" accept="image/*" hidden>
                         <div class="upload-placeholder">
@@ -69,21 +64,12 @@
                         <img id="previewImage" class="preview-image" style="display: none;">
                     </div>
 
-                    <!-- Controls -->
                     <div class="controls">
                         <div class="control-group">
-                            <label for="modelType">Model Type</label>
-                            <select id="modelType" class="select-input">
-                                <option value="detection">Object Detection (Fast)</option>
-                                <option value="segmentation">Instance Segmentation (Precise)</option>
-                            </select>
-                        </div>
-
-                        <div class="control-group">
                             <label for="confThreshold">
-                                Confidence Threshold: <span id="confValue">0.25</span>
+                                Confidence Threshold: <span id="confValue">0.15</span>
                             </label>
-                            <input type="range" id="confThreshold" min="0.1" max="0.9" step="0.05" value="0.25" class="slider">
+                            <input type="range" id="confThreshold" min="0.1" max="0.9" step="0.05" value="0.15" class="slider">
                             <div class="slider-labels">
                                 <span>More Detections</span>
                                 <span>More Confident</span>
@@ -101,23 +87,31 @@
                 </div>
             </section>
 
-            <!-- Results Section -->
             <section class="results-section" id="resultsSection" style="display: none;">
                 <div class="results-grid">
-                    <!-- Result Image -->
-                    <div class="result-card">
-                        <h3>Annotated Image</h3>
-                        <div class="result-image-container">
-                            <img id="resultImage" class="result-image" alt="Analysis Result">
+                    
+                    <div class="result-card" style="grid-column: 1 / -1;">
+                        <h3>Annotated Results</h3>
+                        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                            <div style="flex: 1; min-width: 300px;">
+                                <h4 style="margin-bottom: 0.5rem; text-align: center; color: var(--gray-700);">Ring Spot (RS)</h4>
+                                <div class="result-image-container">
+                                    <img id="rsImage" class="result-image" alt="RS Result">
+                                </div>
+                            </div>
+                            <div style="flex: 1; min-width: 300px;">
+                                <h4 style="margin-bottom: 0.5rem; text-align: center; color: var(--gray-700);">Yellow Leaf Disease (YLD)</h4>
+                                <div class="result-image-container">
+                                    <img id="yldImage" class="result-image" alt="YLD Result">
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Analysis Report -->
-                    <div class="result-card">
+                    <div class="result-card" style="grid-column: 1 / -1;">
                         <h3>Analysis Report</h3>
                         <div id="analysisReport" class="analysis-report">
-                            <!-- Dynamic content will be inserted here -->
-                        </div>
+                            </div>
                     </div>
                 </div>
             </section>
@@ -125,7 +119,6 @@
         </div>
     </main>
 
-    <!-- Footer -->
     <footer class="footer">
         <div class="container">
             <p>Powered by YOLOv8 | Built with Flask</p>

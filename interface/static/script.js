@@ -2,12 +2,12 @@
 const uploadArea = document.getElementById('uploadArea');
 const fileInput = document.getElementById('fileInput');
 const previewImage = document.getElementById('previewImage');
-const modelType = document.getElementById('modelType');
 const confThreshold = document.getElementById('confThreshold');
 const confValue = document.getElementById('confValue');
 const analyzeBtn = document.getElementById('analyzeBtn');
 const resultsSection = document.getElementById('resultsSection');
-const resultImage = document.getElementById('resultImage');
+const rsImage = document.getElementById('rsImage');
+const yldImage = document.getElementById('yldImage');
 const analysisReport = document.getElementById('analysisReport');
 
 let selectedFile = null;
@@ -93,7 +93,6 @@ async function analyzeImage() {
     // Prepare form data
     const formData = new FormData();
     formData.append('file', selectedFile);
-    formData.append('model_type', modelType.value);
     formData.append('conf_threshold', confThreshold.value);
 
     try {
@@ -124,19 +123,21 @@ function displayResults(data) {
     // Show results section
     resultsSection.style.display = 'block';
 
-    // Display annotated image
-    resultImage.src = data.image;
+    // Display annotated images
+    if(data.rs_result && data.rs_result.image) {
+        rsImage.src = data.rs_result.image;
+    }
+    if(data.yld_result && data.yld_result.image) {
+        yldImage.src = data.yld_result.image;
+    }
 
     // Display analysis report
     const analysis = data.analysis;
-
     let reportHTML = '';
 
     // Status badge
-    const statusClass = `status-${analysis.status}`;
-    const statusText = analysis.status === 'healthy' ? '✓ Healthy' :
-        analysis.status === 'warning' ? '⚠ Warning' :
-            '⚠ Critical';
+    const statusClass = analysis.status === 'healthy' ? 'status-healthy' : 'status-warning';
+    const statusText = analysis.status === 'healthy' ? '✓ Healthy' : '⚠ Action Required';
 
     reportHTML += `
         <div class="status-badge ${statusClass}">
@@ -147,55 +148,33 @@ function displayResults(data) {
         </p>
     `;
 
-    // Detection details
-    if (analysis.detections && analysis.detections.length > 0) {
-        reportHTML += '<h4 style="margin-bottom: 1rem; color: var(--gray-900);">Detection Details</h4>';
+    // Detection Counts
+    reportHTML += '<h4 style="margin-bottom: 1rem; color: var(--gray-900);">Detection Details</h4>';
 
-        analysis.detections.forEach(detection => {
-            reportHTML += `
-                <div class="detection-item" style="border-left-color: ${detection.color}">
-                    <div class="detection-header">
-                        <span class="detection-class" style="color: ${detection.color}">
-                            ${detection.icon} ${detection.class}
-                        </span>
-                        <span class="detection-confidence">
-                            ${detection.confidence}% confident
-                        </span>
-                    </div>
-                    <p class="detection-description">
-                        <strong>Count:</strong> ${detection.count} | 
-                        <strong>Severity:</strong> ${detection.severity}
-                    </p>
-                    <p class="detection-description">${detection.description}</p>
-                    <div class="detection-recommendation">
-                        <strong>Recommendation:</strong> ${detection.recommendation}
-                    </div>
-                </div>
-            `;
-        });
-    }
-
-    // Overall recommendations
-    if (analysis.recommendations && analysis.recommendations.length > 0) {
-        reportHTML += `
-            <h4 style="margin: 1.5rem 0 1rem; color: var(--gray-900);">
-                Recommended Actions
-            </h4>
-            <ul class="recommendations-list">
-        `;
-
-        analysis.recommendations.forEach(rec => {
-            reportHTML += `<li>${rec}</li>`;
-        });
-
-        reportHTML += '</ul>';
-    }
-
-    // Model info
+    // RS Stats
+    const rsColor = analysis.rs_count > 0 ? 'var(--warning)' : 'var(--success)';
     reportHTML += `
-        <p style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--gray-200); color: var(--gray-600); font-size: 0.875rem;">
-            <strong>Analysis Type:</strong> ${analysis.model_type === 'detection' ? 'Object Detection' : 'Instance Segmentation'}
-        </p>
+        <div class="detection-item" style="border-left-color: ${rsColor}">
+            <div class="detection-header">
+                <span class="detection-class">Ring Spot (RS)</span>
+            </div>
+            <p class="detection-description">
+                <strong>Count:</strong> ${analysis.rs_count}
+            </p>
+        </div>
+    `;
+
+    // YLD Stats
+    const yldColor = analysis.yld_count > 0 ? 'var(--warning)' : 'var(--success)';
+    reportHTML += `
+        <div class="detection-item" style="border-left-color: ${yldColor}">
+            <div class="detection-header">
+                <span class="detection-class">Yellow Leaf Disease (YLD)</span>
+            </div>
+            <p class="detection-description">
+                <strong>Count:</strong> ${analysis.yld_count}
+            </p>
+        </div>
     `;
 
     analysisReport.innerHTML = reportHTML;

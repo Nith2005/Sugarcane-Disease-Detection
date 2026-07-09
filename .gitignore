@@ -61,6 +61,10 @@ inference/output/*
 !inference/output/.gitkeep
 inference/input/*
 !inference/input/.gitkeep
+inference/output_rs/
+inference/output_yld/
+inference/output_combined/
+inference/test_output/
 
 # Dataset (if large)
 data/images/
@@ -118,3 +122,4 @@ dmypy.json
 *.mp4
 *.avi
 *.mov
+datasets/

@@ -1,317 +1,233 @@
 """
-Sugarcane Disease & Insect Detection - Flask Web Application
-Professional web interface with REST API
+Sugarcane Disease Detection - Flask Web Application
+Combined RS + YLD inference pipeline
 """
 
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify
 from werkzeug.utils import secure_filename
 from ultralytics import YOLO
 import cv2
-import numpy as np
 from PIL import Image
 import os
 import base64
 from io import BytesIO
 from pathlib import Path
-import json
 
 app = Flask(__name__)
 
-# Configuration
-UPLOAD_FOLDER = 'uploads'
-RESULTS_FOLDER = 'results'
+# -------------------------------------------------
+# CONFIGURATION
+# -------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = BASE_DIR.parent
+
+UPLOAD_FOLDER = BASE_DIR / "uploads"
+RESULTS_FOLDER = BASE_DIR / "results"
+
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'bmp', 'tiff'}
 MAX_FILE_SIZE = 16 * 1024 * 1024  # 16MB
 
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['RESULTS_FOLDER'] = RESULTS_FOLDER
+app.config['UPLOAD_FOLDER'] = str(UPLOAD_FOLDER)
+app.config['RESULTS_FOLDER'] = str(RESULTS_FOLDER)
 app.config['MAX_CONTENT_LENGTH'] = MAX_FILE_SIZE
 
-# Create necessary folders
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-os.makedirs(RESULTS_FOLDER, exist_ok=True)
+UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+RESULTS_FOLDER.mkdir(parents=True, exist_ok=True)
 
-# Load models
-MODEL_DIR = Path("../models")
-DETECTION_MODEL_PATH = MODEL_DIR / "yolov8.pt"
-SEGMENTATION_MODEL_PATH = MODEL_DIR / "yolov8_seg.pt"
+# -------------------------------------------------
+# MODEL PATHS
+# -------------------------------------------------
+RS_MODEL_PATH = PROJECT_ROOT / "models" / "rs_best.pt"
+YLD_MODEL_PATH = PROJECT_ROOT / "models" / "yld_best.pt"
 
-print("Loading models...")
-detection_model = None
-segmentation_model = None
-models_available = []
+print("Loading RS and YLD models...")
 
-# Try loading detection model
+rs_model = None
+yld_model = None
+
 try:
-    detection_model = YOLO(str(DETECTION_MODEL_PATH))
-    models_available.append("detection")
-    print("✓ Detection model loaded successfully!")
+    rs_model = YOLO(str(RS_MODEL_PATH))
+    print("✓ RS model loaded successfully!")
 except Exception as e:
-    print(f"✗ Failed to load detection model: {e}")
+    print(f"✗ Failed to load RS model: {e}")
 
-# Try loading segmentation model
 try:
-    segmentation_model = YOLO(str(SEGMENTATION_MODEL_PATH))
-    models_available.append("segmentation")
-    print("✓ Segmentation model loaded successfully!")
+    yld_model = YOLO(str(YLD_MODEL_PATH))
+    print("✓ YLD model loaded successfully!")
 except Exception as e:
-    print(f"⚠ Warning: Segmentation model failed to load: {e}")
-    print("  This is likely due to version compatibility issues.")
-    print("  The app will run in detection-only mode.")
+    print(f"✗ Failed to load YLD model: {e}")
 
-# Check if at least one model is available
-if not models_available:
-    print("\n" + "="*60)
-    print("ERROR: No models could be loaded!")
-    print("="*60)
-    print("\nPlease check:")
-    print("1. Model files exist in ../models/")
-    print("2. Model files are valid YOLOv8 .pt files")
-    print("3. Ultralytics version is compatible")
-    print("\nTry reinstalling ultralytics:")
-    print("  pip install --upgrade ultralytics")
-    print("="*60 + "\n")
+if rs_model is None and yld_model is None:
+    print("\nERROR: No models could be loaded.")
     exit(1)
 
-print(f"\n✓ Available models: {', '.join(models_available)}")
-if 'segmentation' not in models_available:
-    print("ℹ Running in detection-only mode")
-
-# Class information
-CLASS_INFO = {
-    "healthy": {
-        "color": "#10b981",
-        "icon": "✓",
-        "description": "Healthy sugarcane tissue",
-        "severity": "low",
-        "recommendation": "No action needed. Continue regular monitoring and maintenance."
-    },
-    "disease": {
-        "color": "#ef4444",
-        "icon": "⚠",
-        "description": "Disease detected",
-        "severity": "high",
-        "recommendation": "Apply appropriate fungicide immediately. Isolate affected plants if severe. Consult agronomist for treatment plan."
-    },
-    "insect": {
-        "color": "#f59e0b",
-        "icon": "⚡",
-        "description": "Insect pest detected",
-        "severity": "medium",
-        "recommendation": "Apply targeted insecticide. Monitor surrounding plants. Consider biological pest control methods."
-    }
-}
-
-
+# -------------------------------------------------
+# HELPER FUNCTIONS
+# -------------------------------------------------
 def allowed_file(filename):
-    """Check if file extension is allowed"""
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
 def pil_to_base64(img):
-    """Convert PIL image to base64 string"""
     buffered = BytesIO()
     img.save(buffered, format="PNG")
     img_str = base64.b64encode(buffered.getvalue()).decode()
     return f"data:image/png;base64,{img_str}"
 
 
-def process_image(image_path, model_type='detection', conf_threshold=0.25):
-    """Process image with selected model"""
-    try:
-        # Select model with fallback
-        if model_type == 'segmentation' and segmentation_model is not None:
-            model = segmentation_model
-        elif model_type == 'segmentation' and segmentation_model is None:
-            # Fallback to detection if segmentation not available
-            model = detection_model
-            model_type = 'detection'
-            print("⚠ Segmentation model not available, using detection model")
-        else:
-            model = detection_model
-        
-        if model is None:
-            return {
-                'success': False,
-                'error': 'No models available. Please check model files.'
-            }
-        
-        # Run inference
-        results = model(image_path, conf=conf_threshold)
-        
-        # Get annotated image
-        annotated_img = results[0].plot()
-        annotated_img = cv2.cvtColor(annotated_img, cv2.COLOR_BGR2RGB)
-        annotated_pil = Image.fromarray(annotated_img)
-        
-        # Generate analysis
-        detections = results[0].boxes
-        analysis = generate_analysis(detections, results[0].names, model_type)
-        
-        return {
-            'success': True,
-            'image': pil_to_base64(annotated_pil),
-            'analysis': analysis
-        }
-    
-    except Exception as e:
-        return {
-            'success': False,
-            'error': str(e)
-        }
+def result_to_base64(result):
+    annotated_img = result.plot()
+    annotated_img = cv2.cvtColor(annotated_img, cv2.COLOR_BGR2RGB)
+    annotated_pil = Image.fromarray(annotated_img)
+    return pil_to_base64(annotated_pil)
 
 
-def generate_analysis(detections, class_names, model_type):
-    """Generate detailed analysis from detections"""
-    if len(detections) == 0:
+def run_rs_inference(image_path, conf_threshold=0.25):
+    if rs_model is None:
         return {
-            'total_detections': 0,
-            'status': 'healthy',
-            'message': 'No issues detected! Your sugarcane appears healthy.',
-            'detections': [],
-            'recommendations': [
-                'Continue regular monitoring',
-                'Maintain current care practices',
-                'Check again in 1-2 weeks'
-            ]
+            "available": False,
+            "count": 0,
+            "image": None,
+            "message": "RS model not available"
         }
-    
-    # Count detections by class
-    class_counts = {}
-    class_confidences = {}
-    
-    for box in detections:
-        cls_id = int(box.cls[0])
-        cls_name = class_names[cls_id]
-        conf = float(box.conf[0])
-        
-        if cls_name not in class_counts:
-            class_counts[cls_name] = 0
-            class_confidences[cls_name] = []
-        
-        class_counts[cls_name] += 1
-        class_confidences[cls_name].append(conf)
-    
-    # Build detection details
-    detection_details = []
-    overall_severity = 'low'
-    
-    for cls_name, count in class_counts.items():
-        avg_conf = sum(class_confidences[cls_name]) / count
-        info = CLASS_INFO.get(cls_name, {})
-        
-        detection_details.append({
-            'class': cls_name,
-            'count': count,
-            'confidence': round(avg_conf * 100, 1),
-            'color': info.get('color', '#6b7280'),
-            'icon': info.get('icon', '•'),
-            'description': info.get('description', 'Unknown'),
-            'severity': info.get('severity', 'low'),
-            'recommendation': info.get('recommendation', 'Monitor closely')
-        })
-        
-        # Update overall severity
-        if info.get('severity') == 'high':
-            overall_severity = 'high'
-        elif info.get('severity') == 'medium' and overall_severity != 'high':
-            overall_severity = 'medium'
-    
-    # Generate recommendations
-    recommendations = []
-    if 'disease' in class_counts:
-        recommendations.extend([
-            'Immediate treatment required for detected diseases',
-            'Apply appropriate fungicide or bactericide',
-            'Isolate severely affected plants',
-            'Monitor daily for spread'
-        ])
-    if 'insect' in class_counts:
-        recommendations.extend([
-            'Apply targeted pest control measures',
-            'Consider integrated pest management (IPM)',
-            'Check surrounding plants for infestation'
-        ])
-    if not recommendations:
-        recommendations = [
-            'Continue current practices',
-            'Regular monitoring recommended'
-        ]
-    
-    # Determine status
-    status = 'critical' if overall_severity == 'high' else ('warning' if overall_severity == 'medium' else 'healthy')
-    
+
+    results = rs_model.predict(source=image_path, conf=conf_threshold, save=False)
+    result = results[0]
+    boxes = result.boxes
+    count = len(boxes) if boxes is not None else 0
+
     return {
-        'total_detections': len(detections),
-        'status': status,
-        'model_type': model_type,
-        'message': f'Detected {len(detections)} issue(s) in the image',
-        'detections': detection_details,
-        'recommendations': recommendations
+        "available": True,
+        "count": count,
+        "image": result_to_base64(result),
+        "message": f"{count} RS detection(s) found"
     }
 
 
+def run_yld_inference(image_path, conf_threshold=0.25):
+    if yld_model is None:
+        return {
+            "available": False,
+            "count": 0,
+            "image": None,
+            "message": "YLD model not available"
+        }
+
+    results = yld_model.predict(source=image_path, conf=conf_threshold, save=False)
+    result = results[0]
+    boxes = result.boxes
+    count = len(boxes) if boxes is not None else 0
+
+    return {
+        "available": True,
+        "count": count,
+        "image": result_to_base64(result),
+        "message": f"{count} YLD detection(s) found"
+    }
+
+
+def build_combined_analysis(rs_result, yld_result):
+    rs_count = rs_result["count"]
+    yld_count = yld_result["count"]
+
+    if rs_count == 0 and yld_count == 0:
+        status = "healthy"
+        message = "No RS or YLD disease detected in the uploaded image."
+        recommendations = [
+            "No immediate disease symptoms detected.",
+            "Continue regular field monitoring.",
+            "Recheck with another image if symptoms are visible but not detected."
+        ]
+    else:
+        status = "warning"
+        detected = []
+        if rs_count > 0:
+            detected.append(f"RS detected ({rs_count})")
+        if yld_count > 0:
+            detected.append(f"YLD detected ({yld_count})")
+
+        message = " | ".join(detected)
+
+        recommendations = []
+        if rs_count > 0:
+            recommendations.append("Ring Spot symptoms detected. Inspect affected leaves and monitor spread.")
+        if yld_count > 0:
+            recommendations.append("Yellow Leaf Disease symptoms detected. Check field condition and consider agronomic intervention.")
+
+    return {
+        "status": status,
+        "message": message,
+        "rs_count": rs_count,
+        "yld_count": yld_count,
+        "recommendations": recommendations
+    }
+
+# -------------------------------------------------
+# ROUTES
+# -------------------------------------------------
 @app.route('/')
 def index():
-    """Render main page"""
     return render_template('index.html')
 
 
 @app.route('/api/analyze', methods=['POST'])
 def analyze():
-    """API endpoint for image analysis"""
     try:
-        # Check if file is present
         if 'file' not in request.files:
             return jsonify({'success': False, 'error': 'No file uploaded'}), 400
-        
+
         file = request.files['file']
-        
+
         if file.filename == '':
             return jsonify({'success': False, 'error': 'No file selected'}), 400
-        
+
         if not allowed_file(file.filename):
             return jsonify({'success': False, 'error': 'Invalid file type'}), 400
-        
-        # Get parameters
-        model_type = request.form.get('model_type', 'detection')
-        conf_threshold = float(request.form.get('conf_threshold', 0.25))
-        
-        # Save uploaded file
+
+        conf_threshold = float(request.form.get('conf_threshold', 0.15))
+
         filename = secure_filename(file.filename)
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        filepath = UPLOAD_FOLDER / filename
         file.save(filepath)
-        
-        # Process image
-        result = process_image(filepath, model_type, conf_threshold)
-        
-        # Clean up uploaded file
-        os.remove(filepath)
-        
-        return jsonify(result)
-    
+
+        # Run both models
+        rs_result = run_rs_inference(str(filepath), conf_threshold)
+        yld_result = run_yld_inference(str(filepath), conf_threshold)
+
+        combined_analysis = build_combined_analysis(rs_result, yld_result)
+
+        # Delete uploaded file after inference
+        if filepath.exists():
+            filepath.unlink()
+
+        return jsonify({
+            'success': True,
+            'rs_result': rs_result,
+            'yld_result': yld_result,
+            'analysis': combined_analysis
+        })
+
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
 @app.route('/api/health', methods=['GET'])
 def health():
-    """Health check endpoint"""
     return jsonify({
         'status': 'healthy',
-        'models_available': models_available,
-        'detection_model': str(DETECTION_MODEL_PATH) if detection_model else 'Not loaded',
-        'segmentation_model': str(SEGMENTATION_MODEL_PATH) if segmentation_model else 'Not loaded'
+        'rs_model_loaded': rs_model is not None,
+        'yld_model_loaded': yld_model is not None,
+        'rs_model_path': str(RS_MODEL_PATH),
+        'yld_model_path': str(YLD_MODEL_PATH)
     })
 
 
 if __name__ == '__main__':
-    print("\n" + "="*60)
-    print("🌾 Sugarcane Disease & Insect Detection System")
-    print("="*60)
-    print("\n✓ Models loaded successfully")
-    print("✓ Server starting...")
-    print("\n📍 Open your browser to: http://localhost:5000")
-    print("\n" + "="*60 + "\n")
-    
+    print("\n" + "=" * 60)
+    print("🌾 Sugarcane Disease Detection System")
+    print("=" * 60)
+    print("RS + YLD combined inference mode")
+    print("Open your browser at: http://localhost:5000")
+    print("=" * 60 + "\n")
+
     app.run(debug=False, host='0.0.0.0', port=5000, use_reloader=False)
